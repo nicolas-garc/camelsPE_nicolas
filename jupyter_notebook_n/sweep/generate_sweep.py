@@ -21,7 +21,10 @@ OBSERVABLES = [
     "Ms_Mh_s61",  "Ms_Mh_s90",
     "Rs_Ms_s61",  "Rs_Ms_s90",
     "SFR_Ms_s61", "SFR_Ms_s90",
-    "SFRH", "SFRH_100Myr",
+    "SFRH_100Myr",   # SFRH dropped: 4 NaN entries at low-SFR time bins in 2 sims (76, 825).
+                     # SFRH_100Myr is the 100-Myr-smoothed version (Pearson 0.992 with SFRH)
+                     # and is NaN-free, so it carries essentially the same signal without the
+                     # NaN-propagation risk Shy's upstream cleaner didn't cover.
     "Zs_Ms_s61",  "Zs_Ms_s90",
 ]
 

@@ -31,7 +31,7 @@ import glob
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PYTHON = "/Users/nicolasgarcia/opt/anaconda3/envs/py311-main/bin/python3"
+PYTHON = sys.executable
 
 NOTEBOOK_TEMPLATE = '''# ---
 # jupyter:

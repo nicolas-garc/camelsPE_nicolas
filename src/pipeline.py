@@ -63,9 +63,24 @@ def add_noise(array_np, noise_level=0.0):
 
 
 def normalize(array_np):
-    mean = np.mean(array_np, axis=0)
-    std = np.std(array_np, axis=0)
-    return (array_np - mean) / std
+    """Z-score per feature column, NaN-safe.
+
+    NaN inputs (some observables carry a handful of NaN entries in the HDF5 —
+    e.g. SFRH has 4) are ignored in the per-column mean/std, then set to 0
+    afterwards so they become "mean-imputed" in normalized space. Silently
+    propagating NaN into the model input poisons the entire batch (loss → NaN,
+    grads → NaN, restore_best_weights snaps back to random init → predict-the-
+    mean; that flaw hid inside pair_13 until this was fixed).
+    """
+    mean = np.nanmean(array_np, axis=0)
+    std = np.nanstd(array_np, axis=0)
+    std = np.where(std == 0.0, 1.0, std)  # constant column → no-op
+    out = (array_np - mean) / std
+    n_nan = int(np.isnan(out).sum())
+    if n_nan:
+        out = np.where(np.isnan(out), 0.0, out)
+        print(f"       [normalize] imputed {n_nan} NaN entries with column mean")
+    return out
 
 
 def shuffle_observable(obs_dict, keys_to_shift, perm):

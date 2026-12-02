@@ -21,7 +21,7 @@ import h5py
 import torch
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = "/Users/nicolasgarcia/Downloads/GAL_SBI/camelsPE/src"
+_SRC = os.path.abspath(os.path.join(_HERE, "..", "..", "src"))
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
@@ -31,7 +31,7 @@ import plots
 # Local copy of _load_data so we don't import _pair_pipeline (which forces
 # matplotlib.use("Agg") at module import, breaking interactive backends in
 # Jupyter). Must stay in sync with _pair_pipeline._load_data.
-DATAFILE = "/Users/nicolasgarcia/Downloads/GAL_SBI/DATA/data_L50_TNG_v3.hdf5"
+DATAFILE = os.environ.get("CAMELS_DATA", "/Users/nicolasgarcia/Downloads/GAL_SBI/DATA/data_L50_TNG_v3.hdf5")
 LOGFLAG_MASK = np.array([False, False, True, True, True, True, False, False, False, True, True,
                          False, False, True, False, True, False, True, True, False, False, True,
                          True, True, True, True, True, False, True, False, True, False, False,

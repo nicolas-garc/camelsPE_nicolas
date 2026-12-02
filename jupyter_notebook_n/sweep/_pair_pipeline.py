@@ -23,7 +23,7 @@ from sklearn.metrics import r2_score, mean_squared_error
 import pandas as pd
 import seaborn as sns
 
-_SRC = "/Users/nicolasgarcia/Downloads/GAL_SBI/camelsPE/src"
+_SRC = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 import models
@@ -31,7 +31,7 @@ import train
 import pipeline
 import plots
 
-DATAFILE = "/Users/nicolasgarcia/Downloads/GAL_SBI/DATA/data_L50_TNG_v3.hdf5"
+DATAFILE = os.environ.get("CAMELS_DATA", "/Users/nicolasgarcia/Downloads/GAL_SBI/DATA/data_L50_TNG_v3.hdf5")
 LOGFLAG_MASK = np.array([False, False, True, True, True, True, False, False, False, True, True,
                          False, False, True, False, True, False, True, True, False, False, True,
                          True, True, True, True, True, False, True, False, True, False, False,
@@ -134,7 +134,7 @@ def run_pair(obs_a, obs_b, out_dir, *, epochs=1500, batch_size=64,
 
     # Which is obs1 (alphabetically first) and obs2 depends on sort order
     obs1, obs2 = sorted([obs_a, obs_b])
-    all_observables = {obs1, obs2}
+    all_observables = [obs1, obs2]  # list, not set — deterministic iteration order
     print(f"       observable_1 = {obs1}   observable_2 = {obs2}")
 
     x_raw_dict = {k: observable_block[k].numpy() for k in all_observables}
@@ -311,7 +311,7 @@ def run_moment_example(obs_a, obs_b, out_dir, *, epochs=500,
 
     y, logflag, means, stds, observable_block = _load_data()
     obs1, obs2 = sorted([obs_a, obs_b])
-    all_observables = {obs1, obs2}
+    all_observables = [obs1, obs2]  # list, not set — deterministic iteration order
     x_raw_dict = {k: observable_block[k].numpy() for k in all_observables}
     x_normalized_dict = {k: pipeline.normalize(observable_block[k].numpy()) for k in all_observables}
 
@@ -423,7 +423,7 @@ def run_hetero_example(obs_a, obs_b, out_dir, *, epochs=1000,
 
     y, logflag, means, stds, observable_block = _load_data()
     obs1, obs2 = sorted([obs_a, obs_b])
-    all_observables = {obs1, obs2}
+    all_observables = [obs1, obs2]  # list, not set — deterministic iteration order
     x_raw_dict = {k: observable_block[k].numpy() for k in all_observables}
     x_normalized_dict = {k: pipeline.normalize(observable_block[k].numpy()) for k in all_observables}
 
@@ -521,7 +521,7 @@ def run_sbi_example(obs_a, obs_b, out_dir, *,
 
     y, logflag, means, stds, observable_block = _load_data()
     obs1, obs2 = sorted([obs_a, obs_b])
-    all_observables = {obs1, obs2}
+    all_observables = [obs1, obs2]  # list, not set — deterministic iteration order
     x_raw_dict = {k: observable_block[k].numpy() for k in all_observables}
     x_normalized_dict = {k: pipeline.normalize(observable_block[k].numpy()) for k in all_observables}
 

@@ -117,7 +117,7 @@ def parse_case_name(name: str):
     return {"kind": "other"}
 
 
-def dual_clean_asym_order(cases):
+def dual_clean_asym_order(cases, left_obs=None):
     """
     Given a list of case names (unique, in original order),
     build an order that:
@@ -151,18 +151,22 @@ def dual_clean_asym_order(cases):
         info = parsed[c]
         obs_to_clean[info["obs"]] = c
 
-    # Use the FIRST combo to decide which observable is "left":
+    # Use the FIRST combo to find the pair of observable names
     first_combo = parsed[combos[0]]
     obs1, obs2 = first_combo["obs1"], first_combo["obs2"]
     n1, n2     = first_combo["noise1"], first_combo["noise2"]
 
-    # Determine which observable is clean in the first combo
-    if n1 == 0.0 and n2 > 0.0:
+    # Caller-override: force a specific observable onto the left. Keeps the
+    # x-axis layout consistent across plots (e.g. plot_param_curve_dual picks
+    # the higher-R² observable as the left so every param's plot reads the
+    # same way).
+    if left_obs is not None and left_obs in (obs1, obs2):
+        right_obs = obs2 if left_obs == obs1 else obs1
+    elif n1 == 0.0 and n2 > 0.0:
         left_obs, right_obs = obs1, obs2
     elif n2 == 0.0 and n1 > 0.0:
         left_obs, right_obs = obs2, obs1
     else:
-        # fallback if first combo is weird
         left_obs, right_obs = obs1, obs2
 
     # Get the corresponding clean cases
@@ -172,12 +176,14 @@ def dual_clean_asym_order(cases):
         # can't build the nice path, fallback
         return cases, 0
 
-    # Now partition combos into blocks, preserving original relative order
+    # Now partition combos into blocks. Each block carries (case, left_noise,
+    # right_noise) so the final order can sort within each block to give a
+    # smooth noise-degradation story along the x-axis (see below).
     asym_left   = []  # left clean, right dirty
     asym_right  = []  # right clean, left dirty
-    both_clean  = []  # both clean (noise 0,0)
-    symmetric   = []  # symmetric noise (same nonzero)
-    rest        = []  # anything else
+    both_clean  = []
+    symmetric   = []
+    rest        = []
 
     for c in combos:
         info = parsed[c]
@@ -193,29 +199,43 @@ def dual_clean_asym_order(cases):
             left_noise  = info["noise2"]
             right_noise = info["noise1"]
         else:
-            # unexpected observable pair
             rest.append(c)
             continue
 
         if left_noise == 0.0 and right_noise > 0.0:
-            asym_left.append(c)
+            asym_left.append((c, left_noise, right_noise))
         elif right_noise == 0.0 and left_noise > 0.0:
-            asym_right.append(c)
+            asym_right.append((c, left_noise, right_noise))
         elif left_noise == 0.0 and right_noise == 0.0:
             both_clean.append(c)
         elif left_noise == right_noise and left_noise > 0.0:
-            symmetric.append(c)
+            symmetric.append((c, left_noise))
         else:
             rest.append(c)
 
-    # Build final order:
+    # Sort each asym block so the x-axis tells a monotonic degradation story:
+    #   clean_left     — stronger (left_obs) alone
+    #   asym_left      — stronger clean, weaker increasingly clean toward center:
+    #                    sort by right_noise DESCENDING (high noise next to
+    #                    clean_left, low noise next to both_clean)
+    #   both_clean     — both inputs clean
+    #   asym_right     — weaker clean, stronger increasingly noisy away from center:
+    #                    sort by left_noise ASCENDING (low noise next to both_clean,
+    #                    high noise next to clean_right)
+    #   clean_right    — weaker (right_obs) alone
+    # Result: the "left_obs alone" curve degrades smoothly from max → min
+    # left-to-right as noise on left_obs rises.
+    asym_left.sort(key=lambda t: -t[2])    # right_noise descending
+    asym_right.sort(key=lambda t: t[1])    # left_noise ascending
+    symmetric.sort(key=lambda t: t[1])     # ascending by shared noise
+
     ordered = (
         [clean_left] +
-        asym_left +
+        [t[0] for t in asym_left] +
         both_clean +
-        asym_right +
+        [t[0] for t in asym_right] +
         [clean_right] +
-        symmetric +
+        [t[0] for t in symmetric] +
         rest
     )
 
@@ -224,59 +244,138 @@ def dual_clean_asym_order(cases):
     return ordered, split_idx
 
 
-def plot_param_curve_dual(df: pd.DataFrame, param: str, figsize=(8, 5), show_band=True):
+# Locked colors so every (observable, parameter) plot reads the same way at a
+# glance: aligned always blue, higher-R² observable always orange on the left,
+# lower-R² observable always green on the right.
+_DUAL_COLOR_ALIGNED = "#1f77b4"   # tab:blue
+_DUAL_COLOR_LEFT    = "#ff7f0e"   # tab:orange  (higher-R² observable, left of plot)
+_DUAL_COLOR_RIGHT   = "#2ca02c"   # tab:green   (lower-R² observable, right of plot)
+
+
+def _mark_off_axis(ax, x, y, ylim, color):
+    """Draw hollow triangles at the axis edge for points outside ylim, so the
+    fixed y-window never silently clips a value. Also annotates each off-axis
+    point with its true R² next to the marker so the magnitude is still legible.
+    """
+    if ylim is None:
+        return
+    lo, hi = ylim
+    y = np.asarray(y, dtype=float)
+    below = np.where(y < lo)[0]
+    above = np.where(y > hi)[0]
+    if len(below):
+        ax.scatter(x[below], np.full_like(below, lo, dtype=float),
+                   marker="v", s=60, facecolors="none", edgecolors=color,
+                   linewidths=1.5, zorder=5, clip_on=False)
+        for i in below:
+            ax.annotate(f"{y[i]:.2f}", xy=(x[i], lo), xytext=(0, -14),
+                        textcoords="offset points", ha="center", va="top",
+                        fontsize=7, color=color, clip_on=False)
+    if len(above):
+        ax.scatter(x[above], np.full_like(above, hi, dtype=float),
+                   marker="^", s=60, facecolors="none", edgecolors=color,
+                   linewidths=1.5, zorder=5, clip_on=False)
+        for i in above:
+            ax.annotate(f"{y[i]:.2f}", xy=(x[i], hi), xytext=(0, 10),
+                        textcoords="offset points", ha="center", va="bottom",
+                        fontsize=7, color=color, clip_on=False)
+
+
+def plot_param_curve_dual(df: pd.DataFrame, param: str, figsize=(8, 5), show_band=True,
+                          ylim=(-1, 1)):
+    """R² vs noise case for one param, with uniform layout across plots:
+
+      * y-axis is fixed to `ylim` (default (-1, 1)) so plots are visually
+        comparable across (observable, parameter) combinations. Pass
+        ylim=None to autoscale.
+      * The observable with the higher single-observable R² (from the
+        A_clean / B_clean rows) is placed on the LEFT of the x-axis and
+        drawn in `_DUAL_COLOR_LEFT`. The weaker observable is on the right,
+        drawn in `_DUAL_COLOR_RIGHT`. The aligned curve is always in
+        `_DUAL_COLOR_ALIGNED`. This makes every param's plot read the same
+        regardless of alphabetical obs1/obs2 ordering.
+    """
     d = df[df["param"] == param].copy()
     if d.empty:
         raise ValueError(f"No rows for param {param}")
 
-    # Get unique cases in the order they appear
+    # --- which observable is "stronger" for this param ---
+    # Single-observable reference rows: A_clean = observable_1 alone,
+    # B_clean = observable_2 alone. Their r2_aligned is the clean single-obs
+    # R² we rank by. Falls back to the max of each shuffle curve if the
+    # single-obs rows aren't present.
+    a_row = d[d["case"] == "A_clean"]
+    b_row = d[d["case"] == "B_clean"]
+    if not a_row.empty and not b_row.empty:
+        r2_obs1 = float(a_row["r2_aligned"].iloc[0])
+        r2_obs2 = float(b_row["r2_aligned"].iloc[0])
+    else:
+        r2_obs1 = float(d["r2_shuf_obs1"].max()) if "r2_shuf_obs1" in d.columns else -np.inf
+        r2_obs2 = float(d["r2_shuf_obs2"].max()) if "r2_shuf_obs2" in d.columns else -np.inf
+
+    if r2_obs1 >= r2_obs2:
+        left_obs, right_obs = observable_1, observable_2
+        left_col,  left_std_col  = "r2_shuf_obs1", "r2_shuf_obs1_std"
+        right_col, right_std_col = "r2_shuf_obs2", "r2_shuf_obs2_std"
+    else:
+        left_obs, right_obs = observable_2, observable_1
+        left_col,  left_std_col  = "r2_shuf_obs2", "r2_shuf_obs2_std"
+        right_col, right_std_col = "r2_shuf_obs1", "r2_shuf_obs1_std"
+
+    # --- x-axis ordering with the stronger observable forced to the left ---
+    # parse_case_name reads literal "A"/"B" tokens from the case strings
+    # ("A_clean", "B_5.0_A_0.0", …), not real observable names — so
+    # dual_clean_asym_order works in token space. Translate: A = observable_1,
+    # B = observable_2 (matches _default_noise_cases in _pair_pipeline.py).
+    left_token = "A" if left_obs == observable_1 else "B"
     cases_present = [c for c in dict.fromkeys(d["case"]) if pd.notna(c)]
-
-    # === NEW: your ordering logic ===
-    ordered_cases, split_idx = dual_clean_asym_order(cases_present)
-
-    # Apply categorical ordering
+    ordered_cases, split_idx = dual_clean_asym_order(cases_present, left_obs=left_token)
     d["case"] = pd.Categorical(d["case"], categories=ordered_cases, ordered=True)
     d = d.sort_values("case", kind="stable").reset_index(drop=True)
 
     x = np.arange(len(d))
     fig, ax = plt.subplots(figsize=figsize)
 
-    # resolve_shuffle's dual impl: obs1_vs_truth shuffles observable_2 (truths stay
-    # with observable_1), obs2_vs_truth shuffles observable_1 (truths stay with
-    # observable_2) -- label each curve with the observable actually being shuffled.
-    ax.plot(x, d["r2_aligned"].to_numpy(), marker="o", linewidth=2, label="aligned")
-    ax.plot(x, d["r2_shuf_obs1"].to_numpy(), marker="s", linestyle="--", linewidth=2,
-            label=f"shuffled {observable_2} ({observable_1} truths)")
-    ax.plot(x, d["r2_shuf_obs2"].to_numpy(), marker="^", linestyle="-.", linewidth=2,
-            label=f"shuffled {observable_1} ({observable_2} truths)")
+    # Aligned (full dual-input) curve
+    ax.plot(x, d["r2_aligned"].to_numpy(), marker="o", linewidth=2,
+            color=_DUAL_COLOR_ALIGNED, label="aligned")
 
-    # Shaded +/- 1 std band across shuffle_perms draws -- none on "aligned" (deterministic,
-    # no draw-to-draw variance since it involves no permutation).
-    if show_band and "r2_shuf_obs1_std" in d.columns:
-        r2_1 = d["r2_shuf_obs1"].to_numpy()
-        s1 = d["r2_shuf_obs1_std"].to_numpy()
-        ax.fill_between(x, r2_1 - s1, r2_1 + s1, alpha=0.15)
-    if show_band and "r2_shuf_obs2_std" in d.columns:
-        r2_2 = d["r2_shuf_obs2"].to_numpy()
-        s2 = d["r2_shuf_obs2_std"].to_numpy()
-        ax.fill_between(x, r2_2 - s2, r2_2 + s2, alpha=0.15)
+    # Each shuffle curve measures "R² attributable to the KEPT observable"
+    # (the other one is shuffled out). Label each by the observable it reflects.
+    ax.plot(x, d[left_col].to_numpy(), marker="s", linestyle="--", linewidth=2,
+            color=_DUAL_COLOR_LEFT, label=f"{left_obs} alone")
+    ax.plot(x, d[right_col].to_numpy(), marker="^", linestyle="-.", linewidth=2,
+            color=_DUAL_COLOR_RIGHT, label=f"{right_obs} alone")
+
+    # +/- 1 std bands across shuffle_perms draws (color-matched to each line)
+    if show_band and left_std_col in d.columns:
+        y_l = d[left_col].to_numpy(); s_l = d[left_std_col].to_numpy()
+        ax.fill_between(x, y_l - s_l, y_l + s_l, alpha=0.15, color=_DUAL_COLOR_LEFT)
+    if show_band and right_std_col in d.columns:
+        y_r = d[right_col].to_numpy(); s_r = d[right_std_col].to_numpy()
+        ax.fill_between(x, y_r - s_r, y_r + s_r, alpha=0.15, color=_DUAL_COLOR_RIGHT)
 
     ax.axhline(0, linestyle=":", linewidth=1)
 
-    # Optional: vertical line separating "regular" from "symmetric noise"
-    # split_idx is in *case-category* space; convert it to the row index where that category first appears.
+    # Separator between asymmetric-noise block and symmetric-noise block
     if 0 < split_idx < len(ordered_cases):
         first_sym_case = ordered_cases[split_idx]
         row_hits = np.where(d["case"].astype(str).to_numpy() == str(first_sym_case))[0]
         if len(row_hits) > 0:
-            boundary = row_hits[0]
-            ax.axvline(boundary - 0.5, linestyle=":", linewidth=1)
+            ax.axvline(row_hits[0] - 0.5, linestyle=":", linewidth=1)
 
     ax.set_xticks(x)
     ax.set_xticklabels(d["case"].astype(str).tolist(), rotation=30, ha="right")
+    if ylim is not None:
+        ax.set_ylim(*ylim)
+        # Hollow triangles at the axis edge for any point outside ylim, with
+        # the true R² printed beside. The fixed window stays clean; off-axis
+        # values are visible, not silently clipped.
+        _mark_off_axis(ax, x, d["r2_aligned"].to_numpy(), ylim, _DUAL_COLOR_ALIGNED)
+        _mark_off_axis(ax, x, d[left_col].to_numpy(),    ylim, _DUAL_COLOR_LEFT)
+        _mark_off_axis(ax, x, d[right_col].to_numpy(),   ylim, _DUAL_COLOR_RIGHT)
     ax.set_ylabel("R²")
-    ax.set_title(f"{param}: R² vs noise (aligned + two shuffles)")
+    ax.set_title(f"{param}: R² vs noise  (left: {left_obs}, right: {right_obs})")
     ax.legend(frameon=False)
 
     plt.tight_layout()

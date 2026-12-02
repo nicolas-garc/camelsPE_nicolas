@@ -14,11 +14,12 @@ generator.
 Usage:  cd sweep && python3 generate_analysis_notebook.py
 """
 import os
+import sys
 import glob
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PYTHON = "/Users/nicolasgarcia/opt/anaconda3/envs/py311-main/bin/python3"
+PYTHON = sys.executable
 
 NOTEBOOK_TEMPLATE = '''# ---
 # jupyter:
