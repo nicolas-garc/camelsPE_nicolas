@@ -72,8 +72,9 @@ run() {   # run <epochs> <out>
 t0=$(now)
 run 5 "$TMP/e5"
 rc=$?; t5=$("$PY" -c "print($(now) - $t0)")
+test_ok=0
 if [ $rc = 0 ] && grep -q "\[pair\] DONE" "$TMP/e5.log"; then
-  pass "run_pair.sh finished (exit 0) in $(printf %.0f "$t5") s"
+  test_ok=1; pass "run_pair.sh finished (exit 0) in $(printf %.0f "$t5") s"
 else
   fail "run_pair.sh exit $rc; last lines of $TMP/e5.log:"; tail -15 "$TMP/e5.log" | sed 's/^/        /'
 fi
@@ -91,16 +92,20 @@ EOF
 if [ -f "$TMP/e5/results.pt" ]; then pass "results.pt written"; else fail "no results.pt in $TMP/e5"; fi
 if [ ! -e "$RESULTS/$PAIR/results" ]; then pass "real results folder untouched ($RESULTS/$PAIR/results absent)"
 else fail "$RESULTS/$PAIR/results exists: a test may have written there, delete it before submitting"; fi
-if [ -f "$TMP/e5.time" ]; then
+if [ $test_ok = 0 ]; then
+  info "memory and timing skipped: the test run failed"
+elif [ -f "$TMP/e5.time" ]; then
   rss=$(awk -F: '/Maximum resident/ {print int($2/1024)}' "$TMP/e5.time"); info "peak memory ${rss} MB (sweep.sub requests 2 GB)"
   [ "${rss:-0}" -lt 1800 ] && pass "memory fits request_memory = 2 GB" || fail "peak ${rss} MB is close to/over 2 GB: raise request_memory"
 fi
 
+if [ $test_ok = 1 ]; then
 echo "== timing: warm 5-epoch run vs 105-epoch run (the first run above pays one-time startup costs)"
 t0=$(now); run 5 "$TMP/t5"; ta=$("$PY" -c "print($(now) - $t0)")
 t0=$(now); run 105 "$TMP/t105"; tb=$("$PY" -c "print($(now) - $t0)")
 est=$("$PY" -c "ta, tb = $ta, $tb; per = max(tb - ta, 0) / 100; print(f'{(ta + 1495 * per) / 60:.0f} min per pair ({per * 1000 / 7:.0f} ms per epoch per network)')")
 info "5 epochs $(printf %.0f "$ta") s, 105 epochs $(printf %.0f "$tb") s  ->  full 1500 epochs: about $est"
+fi
 
 echo "== condor"
 if command -v condor_submit > /dev/null; then
@@ -113,7 +118,8 @@ if command -v condor_submit > /dev/null; then
   else
     fail "condor_submit -dry-run: $(echo "$dry" | tail -3)"
   fi
-  condor_status -total 2>/dev/null | tail -4 | sed 's/^/        /'
+  info "slots (count, cpus, memory MB, partitionable):"
+  condor_status -af Cpus Memory PartitionableSlot 2>/dev/null | sort | uniq -c | sed 's/^/        /'
 else
   fail "condor_submit not on PATH"
 fi
