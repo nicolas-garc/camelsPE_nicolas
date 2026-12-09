@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch, Rectangle
 
-from classify_pairs import DATA, GAIN_MIN, HERE, R2_MIN, never_learned
+from classify_pairs import DATA, GAIN_MIN, HERE, NULL_MAX, R2_MIN, never_learned
 
 FIGS = os.path.join(HERE, "figures")
 STYLE = {"font.size": 11, "axes.spines.top": False, "axes.spines.right": False,
@@ -46,12 +46,12 @@ def fig1_thresholds(R):
     N, O = R[R.p.isin(null)], R[~R.p.isin(null)]
     fig, (a, b) = plt.subplots(1, 2, figsize=(9.5, 3.6))
     bins = np.arange(-0.3, 0.95, 0.025)
-    a.hist(np.r_[N.rA, N.rB, N.rAB], bins=bins, color=LIGHT, label=f"{len(null)} never-learned θ")
+    a.hist(np.r_[N.rA, N.rB, N.rAB], bins=bins, color=LIGHT, label=f"{len(null)} θ: R² never reaches {NULL_MAX:.2f}")
     a.hist(np.r_[O.rA, O.rB, O.rAB], bins=bins, histtype="step", color=BLUE, lw=1.4,
-           label=f"other {R.p.nunique() - len(null)} θ")
+           label=f"{R.p.nunique() - len(null)} θ: R² reaches {NULL_MAX:.2f} at least once")
     a.set(xlabel="R²", ylabel="count")
     a.set_title("a   Any R² (single or combined)", loc="left", fontsize=11)
-    a.legend(fontsize=9, loc="upper right")
+    a.legend(fontsize=9, loc="center right", handlelength=1.1, handletextpad=0.5)
     bins = np.arange(-0.12, 0.68, 0.0125)
     b.hist(N.g, bins=bins, color=LIGHT)
     b.hist(O.g, bins=bins, histtype="step", color=BLUE, lw=1.4)
