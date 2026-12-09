@@ -15,7 +15,7 @@ export CAMELS_DATA=${CAMELS_DATA:-/nevis/tehanu/data/ng2890/camelsPE/DATA/data_L
 ENV_SETUP=${ENV_SETUP:-"export PATH=/nevis/tehanu/data/ng2890/miniforge3/envs/camelsPE/bin:\$PATH"}
 eval "$ENV_SETUP"
 
-export OMP_NUM_THREADS=${OMP_NUM_THREADS:-4} MKL_NUM_THREADS=${OMP_NUM_THREADS:-4}
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${OMP_NUM_THREADS:-1}
 export MPLBACKEND=Agg TQDM_DISABLE=1 MPLCONFIGDIR=${_CONDOR_SCRATCH_DIR:-${TMPDIR:-/tmp}}/mpl
 
 pair=${1:?usage: run_pair.sh <pair_dir> [run.py args]}; shift
