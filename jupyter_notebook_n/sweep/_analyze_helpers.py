@@ -165,7 +165,11 @@ def load_pair(pair_idx=None, pair_dir=None, results_path=None,
         results_path = os.path.join(_HERE, pair_dir, "results", "results.pt")
     if not os.path.exists(results_path):
         raise FileNotFoundError(results_path)
-    saved = torch.load(results_path, weights_only=False)
+    # pairs trained on the Mac hold MPS tensors: load them onto the CPU where
+    # there is no MPS (e.g. tehanu); on the Mac nothing changes
+    _mps = getattr(torch.backends, "mps", None)
+    map_location = None if (_mps is not None and _mps.is_available()) else "cpu"
+    saved = torch.load(results_path, weights_only=False, map_location=map_location)
 
     # Rebuild the shared data — must match the training-time split
     y, logflag, means, stds, observable_block = _load_data()
