@@ -1,0 +1,15 @@
+# One condor job per pair still to train (pairs.txt, written by make_pairs.py).
+# Submit on tehanu from this folder:
+#   cd ~/camelsPE/jupyter_notebook_n/sweep && mkdir -p /data/ng2890/camelsPE/sweep/logs && condor_submit sweep.sub
+universe       = vanilla
+executable     = /nevis/tehanu/home/ng2890/camelsPE/jupyter_notebook_n/sweep/run_pair.sh
+arguments      = $(pair)
+initialdir     = /nevis/tehanu/data/ng2890/camelsPE/sweep
+output         = logs/$(pair).out
+error          = logs/$(pair).err
+log            = logs/$(pair).log
+request_cpus   = 4
+request_memory = 2 GB
+getenv         = True
+should_transfer_files = NO
+queue pair from pairs.txt
