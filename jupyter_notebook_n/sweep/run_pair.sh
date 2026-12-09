@@ -20,7 +20,6 @@ export MPLBACKEND=Agg TQDM_DISABLE=1 MPLCONFIGDIR=${_CONDOR_SCRATCH_DIR:-${TMPDI
 
 pair=${1:?usage: run_pair.sh <pair_dir> [run.py args]}; shift
 echo "pair=$pair host=$(hostname) python=$(command -v python) start=$(date -u +%FT%TZ)"
-mkdir -p "$RESULTS/$pair"
 # a later --out-dir in "$@" (test runs) overrides this one
 python "$SWEEP/$pair/run.py" --out-dir "$RESULTS/$pair/results" "$@"
 echo "end=$(date -u +%FT%TZ)"
