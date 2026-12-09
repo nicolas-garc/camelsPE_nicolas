@@ -14,6 +14,10 @@ export CAMELS_DATA=${CAMELS_DATA:-/nevis/tehanu/data/ng2890/camelsPE/DATA/data_L
 # would go through /data/... paths the batch machines don't have)
 ENV_SETUP=${ENV_SETUP:-"export PATH=/nevis/tehanu/data/ng2890/miniforge3/envs/camelsPE/bin:\$PATH"}
 eval "$ENV_SETUP"
+# the env's own C++ runtime first: pip's torch otherwise loads tehanu's older
+# /lib64/libstdc++.so.6, which conda-forge scipy can't use (CXXABI_1.3.15 not found)
+ENV_LIB=$(dirname "$(dirname "$(command -v python)")")/lib
+export LD_LIBRARY_PATH="$ENV_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1} MKL_NUM_THREADS=${OMP_NUM_THREADS:-1}
 export MPLBACKEND=Agg TQDM_DISABLE=1 MPLCONFIGDIR=${_CONDOR_SCRATCH_DIR:-${TMPDIR:-/tmp}}/mpl

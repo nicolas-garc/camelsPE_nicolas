@@ -15,6 +15,8 @@ RESULTS=${RESULTS:-/nevis/tehanu/data/ng2890/camelsPE/sweep}
 DATA=${CAMELS_DATA:-/nevis/tehanu/data/ng2890/camelsPE/DATA/data_L50_TNG_v3.hdf5}
 PY=${PY:-/nevis/tehanu/data/ng2890/miniforge3/envs/camelsPE/bin/python}
 N_DONE=26; N_TODO=52
+# same library order as run_pair.sh, so the import check tests what the jobs see
+export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/camelsPE_check.XXXX")
 fails=0
 pass() { echo "PASS  $*"; }
@@ -24,7 +26,7 @@ now()  { "$PY" -c 'import time; print(time.time())'; }
 
 echo "== environment and data   (sweep=$SWEEP)"
 if [ -x "$PY" ]; then pass "python: $PY"; else fail "no python at $PY (create the camelsPE env)"; fi
-if v=$("$PY" -c "import torch, numpy, pandas, h5py, sklearn, matplotlib, seaborn, tqdm
+if v=$("$PY" -c "import torch, numpy, pandas, h5py, sklearn, scipy.spatial, scipy.stats, matplotlib, seaborn, tqdm
 print('torch', torch.__version__, '| numpy', numpy.__version__, '| sklearn', sklearn.__version__, '| cuda', torch.cuda.is_available())" 2>&1); then
   pass "imports: $v"
 else
