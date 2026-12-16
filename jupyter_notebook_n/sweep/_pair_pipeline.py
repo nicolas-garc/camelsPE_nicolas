@@ -105,8 +105,13 @@ def _default_noise_cases(obs_a, obs_b, obs1, obs2):
 def run_pair(obs_a, obs_b, out_dir, *, epochs=1500, batch_size=64,
              hidden_dims=(128, 64), dropout_rate=0.3, wd=1e-3,
              restore_best_weights=True, best_weights_smoothing_window=50,
-             val_fraction=0.1, test_fraction=0.1, seed=0):
+             val_fraction=0.1, test_fraction=0.1, seed=0, train_seed=None):
     """Run the full test-noise pipeline for one observable pair, all 35 params.
+
+    seed fixes the train/val/test split (and, with train_seed=None, the training
+    too). train_seed, if given, reseeds torch and numpy after the split, so repeated
+    runs share the split and differ only in training (weights, batches, noise,
+    dropout): their R2 scatter is the network-to-network error (run_repeat.py).
 
     Trains 7 mean-net cases (5 mixed + 2 single-observable references),
     computes aligned + 2 shuffle-mode R2 matrices covering all 35 parameters,
@@ -150,6 +155,8 @@ def run_pair(obs_a, obs_b, out_dir, *, epochs=1500, batch_size=64,
     idx_val = split_perm[n_test:n_test + n_val]                         # model selection (best-weights)
     idx_train = split_perm[n_test + n_val:]                             # gradient updates
     perm = np.random.permutation(len(idx_test))                         # eval-time perm on test
+    if train_seed is not None:                                          # same split, new training
+        torch.manual_seed(train_seed); np.random.seed(train_seed)
 
     N_SHUFFLE_PERMS = 10
     _rng = np.random.default_rng(0)
@@ -286,6 +293,7 @@ def run_pair(obs_a, obs_b, out_dir, *, epochs=1500, batch_size=64,
         "val_fraction": val_fraction,
         "test_fraction": test_fraction,
         "seed": seed,
+        "train_seed": train_seed,
     }, os.path.join(out_dir, "results.pt"))
 
     dt = (time.time() - t0) / 60

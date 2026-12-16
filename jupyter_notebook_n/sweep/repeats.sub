@@ -1,0 +1,19 @@
+# One condor job per (pair, training seed) still to train (repeats.txt, written by make_repeats.py).
+# Submit on tehanu from this folder:
+#   cd ~/camelsPE/jupyter_notebook_n/sweep
+#   python make_repeats.py --results-dir /nevis/tehanu/data/ng2890/camelsPE/sweep
+#   mkdir -p /data/ng2890/camelsPE/sweep/logs/repeats && condor_submit repeats.sub
+universe       = vanilla
+executable     = /nevis/tehanu/home/ng2890/camelsPE/jupyter_notebook_n/sweep/run_repeat.sh
+arguments      = $(pair) $(seed)
+initialdir     = /nevis/tehanu/data/ng2890/camelsPE/sweep
+output         = logs/repeats/$(pair)_seed$(seed).out
+error          = logs/repeats/$(pair)_seed$(seed).err
+log            = logs/repeats/$(pair)_seed$(seed).log
+request_cpus   = 1
+request_memory = 2 GB
+getenv         = True
+should_transfer_files = NO
+# at most 20 jobs in the queue at once (raise it when the cluster is free)
+max_materialize = 20
+queue pair, seed from repeats.txt
